@@ -18,6 +18,18 @@ from ncut_pytorch.color import tsne_color
 from ncut_pytorch.utils.gamma import find_gamma_by_degree
 
 
+# ===== Device Detection =====
+
+def get_device():
+    """Get the appropriate device for computation."""
+    if torch.cuda.is_available():
+        return 'cuda'
+    elif torch.backends.mps.is_available():
+        return 'mps'
+    else:
+        return 'cpu'
+
+
 # ===== Core NCut and Clustering Functions =====
 
 def ncut_tsne_multiple_images(image_embeds, n_eig=50, gamma=0.5, degree=0.5):
@@ -33,6 +45,7 @@ def ncut_tsne_multiple_images(image_embeds, n_eig=50, gamma=0.5, degree=0.5):
     Returns:
         tuple: (eigenvectors, RGB colors) both of shape (batch, length, channels)
     """
+    device = get_device()
     batch_size, length, channels = image_embeds.shape
     flattened_input = image_embeds.flatten(end_dim=-2)
     
@@ -40,10 +53,10 @@ def ncut_tsne_multiple_images(image_embeds, n_eig=50, gamma=0.5, degree=0.5):
         gamma = find_gamma_by_degree(flattened_input, degree)
     
     eigenvectors, eigenvalues = ncut_fn(
-        flattened_input, n_eig=n_eig, gamma=gamma, device='cuda'
+        flattened_input, n_eig=n_eig, gamma=gamma, device=device
     )
     
-    rgb_colors = tsne_color(eigenvectors, n_dim=3, device='cuda', perplexity=50)
+    rgb_colors = tsne_color(eigenvectors, n_dim=3, device=device, perplexity=50)
     rgb_colors = convert_to_lab_color(rgb_colors)
     
     # Reshape back to original batch structure
@@ -66,6 +79,7 @@ def _kway_cluster_single_image(image_embeds, n_clusters, gamma=0.5, degree=0.5):
     Returns:
         torch.Tensor: Continuous cluster assignments
     """
+    device = get_device()
     length, channels = image_embeds.shape
     flattened_input = image_embeds.flatten(end_dim=-2)
     
@@ -76,7 +90,7 @@ def _kway_cluster_single_image(image_embeds, n_clusters, gamma=0.5, degree=0.5):
     n_eig = min(n_clusters * 2 + 6, flattened_input.shape[0] // 2 - 1)
     
     eigenvectors, _ = ncut_fn(
-        flattened_input, n_eig=n_eig, gamma=gamma, device='cuda'
+        flattened_input, n_eig=n_eig, gamma=gamma, device=device
     )
     
     continuous_clusters = kway_ncut(eigenvectors[:, :n_clusters])
@@ -120,6 +134,7 @@ def kway_cluster_multiple_images(image_embeds, n_clusters, gamma=0.5, degree=0.5
     Returns:
         torch.Tensor: Joint clustered eigenvectors reshaped to (batch, length, clusters)
     """
+    device = get_device()
     batch_size, length, channels = image_embeds.shape
     flattened_input = image_embeds.flatten(end_dim=-2)
     
@@ -130,7 +145,7 @@ def kway_cluster_multiple_images(image_embeds, n_clusters, gamma=0.5, degree=0.5
     n_eig = min(n_clusters * 2 + 6, flattened_input.shape[0] // 2 - 1)
     
     eigenvectors, _ = ncut_fn(
-        flattened_input, n_eig=n_eig, gamma=gamma, device='cuda'
+        flattened_input, n_eig=n_eig, gamma=gamma, device=device
     )
     
     continuous_clusters = kway_ncut(eigenvectors[:, :n_clusters])

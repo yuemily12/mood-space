@@ -21,6 +21,23 @@ torch.backends.cuda.enable_cudnn_sdp(False)
 from ip_adapter import IPAdapterPlus, IPAdapter
 
 
+# ===== Device Detection =====
+
+def get_device_string():
+    """
+    Automatically detect and return the best available device as a string.
+    
+    Returns:
+        str: "cuda", "mps", or "cpu"
+    """
+    if torch.cuda.is_available():
+        return "cuda"
+    elif torch.backends.mps.is_available():
+        return "mps"
+    else:
+        return "cpu"
+
+
 # ===== Image Utility Functions =====
 
 def create_image_grid(images: List[Image.Image], rows: int, cols: int) -> Image.Image:
@@ -199,16 +216,18 @@ def _enhanced_get_image_embeds(self, pil_image=None, clip_image_embeds=None):
 # ===== Model Loading Functions =====
 
 @torch.inference_mode()
-def load_stable_diffusion_pipeline(device: str = "cuda") -> StableDiffusionPipeline:
+def load_stable_diffusion_pipeline(device: str = None) -> StableDiffusionPipeline:
     """
     Load a Stable Diffusion pipeline without IP-Adapter.
     
     Args:
-        device: Device to load the model on
+        device: Device to load the model on (auto-detected if None)
         
     Returns:
         StableDiffusionPipeline: Configured SD pipeline
     """
+    if device is None:
+        device = get_device_string()
     # Model paths
     base_model_path = "SG161222/Realistic_Vision_V4.0_noVAE"
     vae_model_path = "stabilityai/sd-vae-ft-mse"
@@ -241,7 +260,7 @@ def load_stable_diffusion_pipeline(device: str = "cuda") -> StableDiffusionPipel
 
 
 @torch.inference_mode()
-def load_ip_adapter_model(device: str = "cuda") -> IPAdapterPlus:
+def load_ip_adapter_model(device: str = None) -> IPAdapterPlus:
     """
     Load IP-Adapter model with Stable Diffusion pipeline.
     
@@ -251,16 +270,27 @@ def load_ip_adapter_model(device: str = "cuda") -> IPAdapterPlus:
     - IP-Adapter projection layers
     
     Args:
-        device: Device to load the model on
+        device: Device to load the model on (auto-detected if None)
         
     Returns:
         IPAdapterPlus: Configured IP-Adapter model
     """
+    if device is None:
+        device = get_device_string()
     # Model and checkpoint paths
     base_model_path = "SG161222/Realistic_Vision_V4.0_noVAE"
     vae_model_path = "stabilityai/sd-vae-ft-mse"
-    image_encoder_path = "./downloads/models/image_encoder"
-    ip_checkpoint_path = "./downloads/models/ip-adapter-plus_sd15.bin"
+    # Use the correct CLIP model that matches IP-Adapter (ViT-H/14 with 1280 dims)
+    image_encoder_path = "laion/CLIP-ViT-H-14-laion2B-s32B-b79K"
+    # Download IP-Adapter checkpoint if needed
+    import os
+    from huggingface_hub import hf_hub_download
+    
+    ip_checkpoint_path = hf_hub_download(
+        repo_id="h94/IP-Adapter",
+        filename="models/ip-adapter-plus_sd15.bin",
+        repo_type="model"
+    )
 
     # Configure DDIM scheduler
     noise_scheduler = DDIMScheduler(

@@ -319,7 +319,7 @@ class CompressionModel(pl.LightningModule):
     """
     
     def __init__(self, config: DictConfig, enable_gradio_progress: bool = False, 
-                 use_identity_mapping: bool = True):
+                 use_identity_mapping: bool = True, progress_tracker=None):
         super().__init__()
         
         # Store configuration
@@ -346,8 +346,7 @@ class CompressionModel(pl.LightningModule):
         # Training utilities
         self.loss_history = defaultdict(list)
         self.enable_gradio_progress = enable_gradio_progress
-        if enable_gradio_progress:
-            self.progress_tracker = gr.Progress()
+        self.progress_tracker = progress_tracker
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Forward pass through encoder-decoder."""
@@ -360,6 +359,7 @@ class CompressionModel(pl.LightningModule):
         
         # Update progress if using Gradio
         if (self.enable_gradio_progress and 
+            self.progress_tracker is not None and
             self.trainer.global_step % 10 == 0 and 
             self.trainer.global_step > 0 and
             self.loss_history['recon']):
@@ -558,8 +558,11 @@ class FeatureDataset(torch.utils.data.Dataset):
 
 def clear_gpu_memory():
     """Clear GPU memory and run garbage collection."""
-    torch.cuda.empty_cache()
-    torch.cuda.ipc_collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+        torch.cuda.ipc_collect()
+    elif torch.backends.mps.is_available():
+        torch.mps.empty_cache()
     gc.collect()
 
 

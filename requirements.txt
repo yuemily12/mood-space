@@ -7,8 +7,10 @@ pillow
 scikit-image
 omegaconf
 scikit-dimension
-pytorch-lightning==1.9.4
+pytorch-lightning>=2.0
 diffusers==0.33.1
 transformers==4.47.0
-triton==3.0.0
+triton==3.0.0; sys_platform != 'darwin'
 ncut_pytorch==2.0.2
+gradio
+accelerate

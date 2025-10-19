@@ -118,7 +118,8 @@ def train_mood_space(pil_images: List[Image.Image],
                     mlp_width: int = 512,
                     mlp_layers: int = 4, 
                     mood_dimension: Optional[int] = None,
-                    config_path: str = DEFAULT_CONFIG_PATH) -> Tuple[CompressionModel, object]:
+                    config_path: str = DEFAULT_CONFIG_PATH,
+                    progress_tracker=None) -> Tuple[CompressionModel, object]:
     """
     Train a Mood Space compression model from input images.
     
@@ -172,7 +173,7 @@ def train_mood_space(pil_images: List[Image.Image],
     config.n_layer = mlp_layers
     
     # Create and train model
-    model = CompressionModel(config, enable_gradio_progress=True)
+    model = CompressionModel(config, enable_gradio_progress=True, progress_tracker=progress_tracker)
     trainer = train_compression_model(
         model, config, dino_image_embeds, clip_image_embeds
     )
@@ -626,19 +627,28 @@ def create_gradio_interface():
                     train_button = gr.Button("Train Model", variant="primary", size="lg")
                     
                     # Training wrapper function
-                    def training_wrapper(images, lr, steps, width, layers):
+                    def training_wrapper(images, lr, steps, width, layers, progress=gr.Progress()):
                         """Wrapper for training that handles UI feedback."""
                         if not images or len(images) < 2:
                             gr.Error("Please upload at least 2 images for training")
                             return None, None
                         
                         try:
-                            model, trainer = train_mood_space(images, lr, steps, width, layers)
+                            progress(0, desc="Starting training...")
+                            logging.info(f"Starting training with {len(images)} images, {steps} steps")
+                            model, trainer = train_mood_space(images, lr, steps, width, layers, 
+                                                              progress_tracker=progress)
                             loss_plot = plot_training_loss(model)
+                            progress(1.0, desc="Training completed!")
                             gr.Info("Training completed successfully!")
+                            logging.info("Training completed successfully")
                             return model, loss_plot
                         except Exception as e:
-                            gr.Error(f"Training failed: {str(e)}")
+                            import traceback
+                            error_msg = f"Training failed: {str(e)}"
+                            logging.error(error_msg)
+                            logging.error(traceback.format_exc())
+                            gr.Error(error_msg)
                             return None, None
 
                     loss_plot = gr.Plot(label="Training Progress")
